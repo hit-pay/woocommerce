@@ -76,7 +76,7 @@ jQuery(function($){
 });
 
 function onHitpayDropInSuccess (data) {
-    location.href = hitpayRedirectUrl+'&reference='+hitpayPaymentId+'&status=completed'
+    location.href = hitpayRedirectUrl+'&reference='+encodeURIComponent(hitpayPaymentId)+'&status=completed'
 }
 
 function onHitpayDropInClose (data) {
@@ -87,7 +87,8 @@ function onHitpayDropInClose (data) {
 function onHitpayDropInError (error) {
     jQuery('.woocommerce-error').hide();
     hideHitpayCustomLayer();
-    wc_checkout_form.submit_error( '<div class="woocommerce-error">' + error + '</div>' );
+    var safeError = jQuery('<div/>').text(String(error)).html();
+    wc_checkout_form.submit_error( '<div class="woocommerce-error">' + safeError + '</div>' );
 }
 
 function showHitpayCustomLayer() {
@@ -101,7 +102,7 @@ function hideHitpayCustomLayer() {
 function onHitpayBlockDropInSuccess (data) {
     jQuery('.wc-block-components-notice-banner__content').hide();
     jQuery('.wc-block-components-notice-banner').hide();
-    location.href = hitpayRedirectUrl+'&reference='+hitpayPaymentId+'&status=completed'
+    location.href = hitpayRedirectUrl+'&reference='+encodeURIComponent(hitpayPaymentId)+'&status=completed'
 }
 
 function onHitpayBlockDropInClose (data) {
@@ -114,6 +115,6 @@ function onHitpayBlockDropInError (error) {
     jQuery('.wc-block-components-notice-banner__content').show();
     jQuery('.wc-block-components-notice-banner').show();
     hideHitpayCustomLayer();
-    jQuery('.wc-block-components-notice-banner__content').html(error);
+    jQuery('.wc-block-components-notice-banner__content').text(String(error));
 }
 
