@@ -91,7 +91,7 @@ The easiest and fastest way is via our live chat on our [website](https://www.hi
 * Dec 05, 2026
 * Security: Fixed a Cross Site Scripting (XSS) issue in the Test Connection feature. It is now an admin-only AJAX action with capability and nonce checks, and all output is escaped.
 * Security: Hardened output escaping in the admin settings, thank you page and drop-in checkout scripts.
-* Security: The API key is no longer echoed back in Test Connection details.
+* Security: The API key is no longer shown in Test Connection details.
 
 = 4.2.2 =
 * Sep 01, 2026

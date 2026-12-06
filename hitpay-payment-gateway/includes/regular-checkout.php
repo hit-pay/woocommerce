@@ -195,11 +195,11 @@ class WC_HitPay extends WC_Payment_Gateway {
                 $response['status'] = 'error';
                 $response['message'] = esc_html($result['httpCode'] . ': ' . __('Failed to connect to HitPay Gateway Server.', 'hitpay-payment-gateway'));
 
-                // Never echo the API key back; mask it.
+                // Never echo the API key back.
                 $headers = isset($result['headers']) && is_array($result['headers']) ? $result['headers'] : array();
                 foreach ($headers as $header_key => $header_value) {
                     if (stripos((string) $header_key, 'api-key') !== false) {
-                        $headers[$header_key] = substr((string) $header_value, 0, 4) . '****';
+                        $headers[$header_key] = '[hidden]';
                     }
                 }
 
@@ -994,9 +994,6 @@ class WC_HitPay extends WC_Payment_Gateway {
                         data: {'action': 'hitpay_test_connection', 'security': testConnectionNonce, 'mode' : mode,'api_key':api_key},
 
                         success: function (output) {
-                            if (output.data && output.data.message) {
-                                output = {status: 'error', message: output.data.message};
-                            }
                             if (output.status == 'success') {
                                 jQuery('#test_connection_success').show();
                                 jQuery('#test_connection_success').text(output.message);
@@ -1012,9 +1009,13 @@ class WC_HitPay extends WC_Payment_Gateway {
                             jQuery('#test_connection').html('Test Connection');
                             jQuery('#test_connection').prop('disabled', false);
                         },
-                        error: function () {
+                        error: function (xhr) {
+                            var message = 'Test connection request failed.';
+                            if (xhr.responseJSON && xhr.responseJSON.data && xhr.responseJSON.data.message) {
+                                message = xhr.responseJSON.data.message;
+                            }
                             jQuery('#test_connection_error').show();
-                            jQuery('#test_connection_error').text('Test connection request failed.');
+                            jQuery('#test_connection_error').text(message);
                             jQuery('#test_connection').html('Test Connection');
                             jQuery('#test_connection').prop('disabled', false);
                         }
