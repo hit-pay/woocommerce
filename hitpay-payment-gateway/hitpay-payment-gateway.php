@@ -2,7 +2,7 @@
 /*
 Plugin Name: HitPay Payment Gateway for WooCommerce
 Description: HitPay Payment Gateway Plugin allows HitPay merchants to accept PayNow QR, Cards, Apple Pay, Google Pay, WeChatPay, AliPay and GrabPay Payments. You will need a HitPay account, contact support@hitpay.zendesk.com.
-Version: 4.2.2
+Version: 4.2.3
 Requires at least: 5.0.0
 Tested up to: 7.1
 WC requires at least: 2.4
@@ -17,7 +17,7 @@ if (!defined('ABSPATH')) {
     exit; // Exit if accessed directly
 }
 
-define('HITPAY_VERSION', '4.2.2');
+define('HITPAY_VERSION', '4.2.3');
 define('HITPAY_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('HITPAY_PLUGIN_PATH', plugin_dir_path(__FILE__));
 
@@ -45,6 +45,20 @@ function woocommerce_hitpay_init() {
     }
     
     require_once HITPAY_PLUGIN_PATH. 'includes/regular-checkout.php';
+}
+
+/**
+ * Test Connection (admin only).
+ * Registered only for logged-in users (no wp_ajax_nopriv_ hook); the handler
+ * also enforces the manage_woocommerce capability and a mandatory nonce.
+ */
+add_action('wp_ajax_hitpay_test_connection', 'hitpay_ajax_test_connection');
+function hitpay_ajax_test_connection() {
+    if (!class_exists('WC_HitPay')) {
+        wp_send_json_error(array('message' => esc_html__('HitPay gateway is not loaded.', 'hitpay-payment-gateway')), 400);
+    }
+    $gateway = new WC_HitPay();
+    $gateway->testConnection();
 }
 
 add_filter('woocommerce_payment_gateways', 'hitpay_add_gateway_class');
@@ -92,7 +106,7 @@ function hitpay_custom_order_button_html( $order_button_html ) {
 			if (empty($place_order_text)) {
 				$place_order_text = 'Complete Payment';
 			}
-			$order_button_html = '<button type="submit" class="hitpay-own-payment-button button alt wp-element-button" name="woocommerce_checkout_place_order" id="place_order" value="'.esc_attr($place_order_text).'" data-value="'.esc_attr($place_order_text).'">'.esc_attr($place_order_text).'</button>';
+			$order_button_html = '<button type="submit" class="hitpay-own-payment-button button alt wp-element-button" name="woocommerce_checkout_place_order" id="place_order" value="'.esc_attr($place_order_text).'" data-value="'.esc_attr($place_order_text).'">'.esc_html($place_order_text).'</button>';
 		}
     }
 	

@@ -36,8 +36,6 @@ class WC_HitPay extends WC_Payment_Gateway {
      * Constructor for the gateway.
      */
     public function __construct() {
-        
-        $this->testConnection();
 
         $this->domain = 'hitpay-payment-gateway';
 
@@ -140,85 +138,85 @@ class WC_HitPay extends WC_Payment_Gateway {
         return $domainIp;
     }
 
+    /**
+     * AJAX handler: wp_ajax_hitpay_test_connection (logged-in admins only).
+     */
     public function testConnection()
     {
-        if (isset($_GET['hitpaytestnonce']) && !wp_verify_nonce(sanitize_key($_GET['hitpaytestnonce']), 'hitpay-settings')) {
-			exit;
-		}
-        if (isset($_GET['page']) && sanitize_text_field(wp_unslash($_GET['page'])) == 'wc-settings' && isset($_GET['section']) && sanitize_text_field(wp_unslash($_GET['section'])) == 'hitpay') { 
-            if(isset($_GET['hitpaytab']) && sanitize_text_field(wp_unslash($_GET['hitpaytab'])) == 'testconnection') {
-
-                $mode = '';
-                if (isset($_POST['mode'])) {
-                    $mode = sanitize_text_field(wp_unslash($_POST['mode']));
-                }
-
-                $api_key = '';
-                if (isset($_POST['api_key'])) {
-                    $api_key = sanitize_text_field(wp_unslash($_POST['api_key']));
-                }
-
-                $response = array();
-                $response['my_ip_address'] = $this->getHostName();
-
-                try {
-                    if (empty($api_key)) {
-                        $response['request_sent'] = '<p>Request not sent yet, initial check failed.</p>';
-                        $response['response_from_hitpay'] = '<p>N/A</p>';
-                        
-                        throw new Exception('Enter your API key.');
-                    }
-
-                    if (!extension_loaded('curl')) {
-                        $response['request_sent'] = '<p>Request not sent yet, initial check failed.</p>';
-                        $response['response_from_hitpay'] = '<p>N/A</p>';
-
-                        throw new Exception('CURL extension is not enabled on your server.');
-                    }
-
-                    $hitpay_client = new Client(
-                        $api_key,
-                        $this->getTestConnectionMode($mode)
-                    );
-                    
-                    $create_payment_request = new CreatePayment();
-                    $create_payment_request->setAmount(10)
-                        ->setCurrency(get_woocommerce_currency())
-                        ->setReferenceNumber('Test Connection - '.HITPAY_VERSION);
-
-                    $payload = array (
-                        'amount' => $create_payment_request->getAmount(),
-                        'currency' => $create_payment_request->getCurrency(),
-                        'reference_number' => $create_payment_request->getReferenceNumber()
-                    );
-
-                    $result = $hitpay_client->createPaymentTest($create_payment_request);
-        
-                    if ($result['status'] == 'success') {
-                        $response['status'] = 'success';
-                        $response['message'] = 'Your store connection with HitPay is successful.';
-                    } else {
-                        $response['status'] = 'error';
-                        $response['message'] = $result['httpCode']. ': Failed to connect to HitPay Gateway Server.';
-                        $response['response_from_hitpay'] = '<p>'.$result['content'].'</p>';
-                        $request_sent = '<p><strong>End Point: </strong>'.$result['endpoint'].'</p>';
-                        // @codingStandardsIgnoreStart
-                        $request_sent .= '<p><strong>Headers: </strong>'.print_r($result['headers'], true).'</p>';
-                        $request_sent .= '<p><strong>Pay Load: </strong>'.print_r($payload, true).'</p>';
-                        // @codingStandardsIgnoreEnd
-                        $response['request_sent'] = $request_sent;
-                    }
-
-                } catch (\Exception $e) {
-                    $message = $e->getMessage();
-                    $response['status'] = 'error';
-                    $response['message'] = $message;
-                }
-
-                echo json_encode($response);
-                exit;
-            }
+        if (!current_user_can('manage_woocommerce')) {
+            wp_send_json_error(array('message' => esc_html__('You are not allowed to do this.', 'hitpay-payment-gateway')), 403);
         }
+
+        check_ajax_referer('hitpay-test-connection', 'security');
+
+        $mode = '';
+        if (isset($_POST['mode'])) {
+            $mode = sanitize_text_field(wp_unslash($_POST['mode']));
+        }
+
+        $api_key = '';
+        if (isset($_POST['api_key'])) {
+            $api_key = sanitize_text_field(wp_unslash($_POST['api_key']));
+        }
+
+        $response = array();
+        $response['my_ip_address'] = esc_html($this->getHostName());
+
+        try {
+            if (empty($api_key)) {
+                $response['request_sent'] = '<p>' . esc_html__('Request not sent yet, initial check failed.', 'hitpay-payment-gateway') . '</p>';
+                $response['response_from_hitpay'] = '<p>N/A</p>';
+
+                throw new Exception(__('Enter your API key.', 'hitpay-payment-gateway'));
+            }
+
+            $hitpay_client = new Client(
+                $api_key,
+                $this->getTestConnectionMode($mode)
+            );
+
+            $create_payment_request = new CreatePayment();
+            $create_payment_request->setAmount(10)
+                ->setCurrency(get_woocommerce_currency())
+                ->setReferenceNumber('Test Connection - '.HITPAY_VERSION);
+
+            $payload = array (
+                'amount' => $create_payment_request->getAmount(),
+                'currency' => $create_payment_request->getCurrency(),
+                'reference_number' => $create_payment_request->getReferenceNumber()
+            );
+
+            $result = $hitpay_client->createPaymentTest($create_payment_request);
+
+            if ($result['status'] == 'success') {
+                $response['status'] = 'success';
+                $response['message'] = esc_html__('Your store connection with HitPay is successful.', 'hitpay-payment-gateway');
+            } else {
+                $response['status'] = 'error';
+                $response['message'] = esc_html($result['httpCode'] . ': ' . __('Failed to connect to HitPay Gateway Server.', 'hitpay-payment-gateway'));
+
+                // Never echo the API key back.
+                $headers = isset($result['headers']) && is_array($result['headers']) ? $result['headers'] : array();
+                foreach ($headers as $header_key => $header_value) {
+                    if (stripos((string) $header_key, 'api-key') !== false) {
+                        $headers[$header_key] = '[hidden]';
+                    }
+                }
+
+                // All dynamic values are escaped before being placed into HTML.
+                $response['response_from_hitpay'] = '<p>' . esc_html($result['content']) . '</p>';
+                $request_sent  = '<p><strong>End Point: </strong>' . esc_html($result['endpoint']) . '</p>';
+                $request_sent .= '<p><strong>Headers: </strong>' . esc_html(wp_json_encode($headers)) . '</p>';
+                $request_sent .= '<p><strong>Pay Load: </strong>' . esc_html(wp_json_encode($payload)) . '</p>';
+                $response['request_sent'] = $request_sent;
+            }
+
+        } catch (\Exception $e) {
+            $response['status'] = 'error';
+            $response['message'] = esc_html($e->getMessage());
+        }
+
+        wp_send_json($response);
     }
 
     public function hitpay_load_front_assets() {
@@ -407,7 +405,7 @@ class WC_HitPay extends WC_Payment_Gateway {
 						<div class="payment-labels-container">
 							<div class="payment-labels hitpay-'.esc_attr($payment).'">
 								<label class="hitpay-'.esc_attr($payment).'">
-									<img src="'.HITPAY_PLUGIN_URL. '/assets/images/'.esc_attr($payment).'.'.esc_attr($extn).'" alt="'.esc_attr( $icons[$payment] ).'">
+									<img src="'.esc_url(HITPAY_PLUGIN_URL. 'assets/images/'.$payment.'.'.$extn).'" alt="'.esc_attr( $icons[$payment] ).'">
                                 </label>
 							</div>
 						</div>
@@ -554,8 +552,8 @@ class WC_HitPay extends WC_Payment_Gateway {
                 } else {
                     update_option('woocommerce_hitpay_customize', -1);
                 }
-                $style = $post_data['woocommerce_hitpay_style'];
-                $style = sanitize_text_field($style);
+                $style = isset($post_data['woocommerce_hitpay_style']) ? $post_data['woocommerce_hitpay_style'] : '';
+                $style = str_replace(array('<', '>', '"', '\\'), '', sanitize_text_field(wp_unslash($style)));
                 update_option('woocommerce_hitpay_style', $style);
 
                 $this->customize = get_option('woocommerce_hitpay_customize');
@@ -638,9 +636,9 @@ class WC_HitPay extends WC_Payment_Gateway {
 			$hitpaynonce = wp_create_nonce( 'hitpay-settings' );
         ?>
         <nav id="hitpay-tabs" class="nav-tab-wrapper" style="display: none">
-            <a id="hitpay-setting-tab" href="?page=wc-settings&section=hitpay&tab=checkout&hitpaytab=settings&hitpaynonce=<?php echo esc_html($hitpaynonce)?>" class="nav-tab <?php echo (($hitpaytab == 'settings') ? 'nav-tab-active':'')?>"><?php esc_html_e('Settings', 'hitpay-payment-gateway')?></a>
-            <a id="hitpay-customize-tab" href="?page=wc-settings&section=hitpay&hitpaytab=customize&tab=checkout&hitpaynonce=<?php echo esc_html($hitpaynonce)?>" class="nav-tab <?php echo (($hitpaytab == 'customize') ? 'nav-tab-active':'')?>"><?php esc_html_e('Customization', 'hitpay-payment-gateway')?></a>
-            <a id="hitpay-pos-settings-tab" href="?page=wc-settings&section=hitpay&hitpaytab=pos-settings&tab=checkout&hitpaynonce=<?php echo esc_html($hitpaynonce)?>" class="nav-tab <?php echo (($hitpaytab == 'pos-settings') ? 'nav-tab-active':'')?>"><?php esc_html_e('POS Payments', 'hitpay-payment-gateway')?></a>
+            <a id="hitpay-setting-tab" href="?page=wc-settings&section=hitpay&tab=checkout&hitpaytab=settings&hitpaynonce=<?php echo esc_attr($hitpaynonce)?>" class="nav-tab <?php echo esc_attr(($hitpaytab == 'settings') ? 'nav-tab-active':'')?>"><?php esc_html_e('Settings', 'hitpay-payment-gateway')?></a>
+            <a id="hitpay-customize-tab" href="?page=wc-settings&section=hitpay&hitpaytab=customize&tab=checkout&hitpaynonce=<?php echo esc_attr($hitpaynonce)?>" class="nav-tab <?php echo esc_attr(($hitpaytab == 'customize') ? 'nav-tab-active':'')?>"><?php esc_html_e('Customization', 'hitpay-payment-gateway')?></a>
+            <a id="hitpay-pos-settings-tab" href="?page=wc-settings&section=hitpay&hitpaytab=pos-settings&tab=checkout&hitpaynonce=<?php echo esc_attr($hitpaynonce)?>" class="nav-tab <?php echo esc_attr(($hitpaytab == 'pos-settings') ? 'nav-tab-active':'')?>"><?php esc_html_e('POS Payments', 'hitpay-payment-gateway')?></a>
         </nav>
         <div class="tab-content" id="hitpay-tab-content-customize" style="display: none">
             <table class="form-table">
@@ -654,7 +652,7 @@ class WC_HitPay extends WC_Payment_Gateway {
                                 <legend class="screen-reader-text"><span><?php esc_html_e('Enable Status Display', 'hitpay-payment-gateway')?></span></legend>
                                 <label for="woocommerce_hitpay_customize">
                                     <input class="" type="checkbox" name="woocommerce_hitpay_customize" id="woocommerce_hitpay_customize" style="" value="1" 
-                                        <?php echo ($this->customize == 1) ? 'checked="checked"':''?> >
+                                        <?php checked($this->customize, 1)?> >
                                 </label>
                                 <br>
                                 <span class="woocommerce-help-tip2">
@@ -758,7 +756,7 @@ class WC_HitPay extends WC_Payment_Gateway {
                                             <label for="woocommerce_hitpay_enable_pos"><?php esc_html_e('Cashier E-mail (Optional)', 'hitpay-payment-gateway')?></label>
                                         </th>
                                         <td class="forminp">
-                                            <input type="email" name="woocommerce_hitpay_cashier_emails[]" value="<?php echo esc_html((isset($this->cashier_emails[$key]) ? esc_attr($this->cashier_emails[$key]) : '')) ?>"/>
+                                            <input type="email" name="woocommerce_hitpay_cashier_emails[]" value="<?php echo esc_attr(isset($this->cashier_emails[$key]) ? $this->cashier_emails[$key] : '') ?>"/>
                                         </td>
                                         <td>&nbsp;</td>
                                     </tr>
@@ -855,8 +853,9 @@ class WC_HitPay extends WC_Payment_Gateway {
 </style>
 
         <script type="text/javascript">
-            var hitpaytab = '<?php echo esc_attr($hitpaytab)?>';
-            var testConnectionAjaxUrl = "?page=wc-settings&section=hitpay&tab=checkout&hitpaytab=testconnection&hitpaytestnonce=<?php echo esc_html($hitpaynonce)?>";
+            var hitpaytab = <?php echo wp_json_encode($hitpaytab)?>;
+            var testConnectionAjaxUrl = <?php echo wp_json_encode(admin_url('admin-ajax.php'))?>;
+            var testConnectionNonce = <?php echo wp_json_encode(wp_create_nonce('hitpay-test-connection'))?>;
             jQuery(document).ready(function(){
 
                 jQuery('#test_connection-dialog').dialog({
@@ -896,7 +895,7 @@ class WC_HitPay extends WC_Payment_Gateway {
                 var addButton = jQuery('.add_button');
                 var wrapper = jQuery('.field_wrapper');
                 var fieldHTML = '<table class="dynamic-field-table" style="border-bottom: 1px solid #ccc; margin-bottom: 10px"><tr valign="top"><th scope="row" class="titledesc"><label for="woocommerce_hitpay_enable_pos">Terminal Reader ID</label></th><td class="forminp"><input type="text" name="woocommerce_hitpay_terminal_ids[]" value=""/></td><td><a href="javascript:void(0);" class="btn button-secondary remove_button" title="Remove field">Remove</a></td></tr><tr valign="top"><th scope="row" class="titledesc"><label for="woocommerce_hitpay_enable_pos">Cashier E-mail (Optional)</label></th><td class="forminp"><input type="text" name="woocommerce_hitpay_cashier_emails[]" value=""/></td></tr></table>';
-                var x = parseInt('<?php echo (count($this->terminal_ids) == 0) ? 1 : count($this->terminal_ids)?>');
+                var x = <?php echo (int) ((count($this->terminal_ids) == 0) ? 1 : count($this->terminal_ids))?>;
 
 				if (jQuery('.wc-admin-breadcrumb').length > 0) {
 					jQuery('.wc-admin-breadcrumb').parent().after(jQuery('#hitpay-tabs'));
@@ -991,22 +990,32 @@ class WC_HitPay extends WC_Payment_Gateway {
                     jQuery.ajax({
                         type: 'POST',
                         url: testConnectionAjaxUrl, 
-                        data: {'mode' : mode,'api_key':api_key}, 
+                        dataType: 'json',
+                        data: {'action': 'hitpay_test_connection', 'security': testConnectionNonce, 'mode' : mode,'api_key':api_key},
 
-                        success: function (response) {
-                            var output = JSON.parse(response);
+                        success: function (output) {
                             if (output.status == 'success') {
                                 jQuery('#test_connection_success').show();
-                                jQuery('#test_connection_success').html(output.message);
+                                jQuery('#test_connection_success').text(output.message);
                             } else {
                                 jQuery('#test_connection_details').show();
                                 jQuery('#test_connection_error').show();
-                                jQuery('#test_connection_error').html(output.message);
+                                jQuery('#test_connection_error').text(output.message);
 
                                 jQuery('#request_sent').html(output.request_sent);
                                 jQuery('#response_from_hitpay').html(output.response_from_hitpay);
-                                jQuery('#my_ip_address').html(output.my_ip_address);
+                                jQuery('#my_ip_address').text(output.my_ip_address);
                             }
+                            jQuery('#test_connection').html('Test Connection');
+                            jQuery('#test_connection').prop('disabled', false);
+                        },
+                        error: function (xhr) {
+                            var message = 'Test connection request failed.';
+                            if (xhr.responseJSON && xhr.responseJSON.data && xhr.responseJSON.data.message) {
+                                message = xhr.responseJSON.data.message;
+                            }
+                            jQuery('#test_connection_error').show();
+                            jQuery('#test_connection_error').text(message);
                             jQuery('#test_connection').html('Test Connection');
                             jQuery('#test_connection').prop('disabled', false);
                         }
@@ -1081,7 +1090,7 @@ class WC_HitPay extends WC_Payment_Gateway {
                                    type="radio"
                                    name="hitpay_payment_option" 
                                    value="<?php echo esc_attr($val)?>"> 
-                            <p style="display: inline"><?php esc_html_e('Card Reader - Terminal ID:', 'hitpay-payment-gateway')?> <?php echo esc_attr($val)?></p>
+                            <p style="display: inline"><?php esc_html_e('Card Reader - Terminal ID:', 'hitpay-payment-gateway')?> <?php echo esc_html($val)?></p>
                         </label>
                 <?php
                         }
@@ -1170,9 +1179,9 @@ class WC_HitPay extends WC_Payment_Gateway {
 ?>
             <script>
                 let is_status_received = false;
-                let hitpay_status_ajax_url = '<?php echo esc_url(site_url())."/?wc-api=wc_hitpay&get_order_status=1&hitpaynonce=".esc_attr($hitpaynonce)?>';
+                let hitpay_status_ajax_url = <?php echo wp_json_encode(add_query_arg(array('wc-api' => 'wc_hitpay', 'get_order_status' => 1, 'hitpaynonce' => $hitpaynonce), site_url('/')))?>;
                 jQuery(document).ready(function(){
-                    jQuery('.entry-header .entry-title').html('<?php esc_html_e('Order Status', 'hitpay-payment-gateway')?>');
+                    jQuery('.entry-header .entry-title').text(<?php echo wp_json_encode(__('Order Status', 'hitpay-payment-gateway'))?>);
                     jQuery('.woocommerce-thankyou-order-received').hide();
                     jQuery('.woocommerce-thankyou-order-details').hide();
                     jQuery('.woocommerce-order-details').hide();
@@ -1203,7 +1212,7 @@ class WC_HitPay extends WC_Payment_Gateway {
                                  return;
                              }
                              if (typeof(hitpay_status_ajax_url) !== "undefined") {
-                                 jQuery.getJSON(hitpay_status_ajax_url, {'order_id' : <?php echo esc_html($order_id)?>}, function (data) {
+                                 jQuery.getJSON(hitpay_status_ajax_url, {'order_id' : <?php echo (int) $order_id?>}, function (data) {
                                      if (data.status == 'wait') {
                                         setTimeout(hitpay_status_loop, 2000);
                                      } else if (data.status == 'error') {
@@ -1229,7 +1238,7 @@ class WC_HitPay extends WC_Payment_Gateway {
             <div class="payment-panel-wait">
                 <h3><?php esc_html_e('We are retrieving your payment status from HitPay, please wait...', 'hitpay-payment-gateway') ?></h3>
                 <?php // @codingStandardsIgnoreStart ?>
-                <div class="img-container"><img src="<?php echo esc_html( HITPAY_PLUGIN_URL)?>assets/images/loader.gif" /></div>
+                <div class="img-container"><img src="<?php echo esc_url( HITPAY_PLUGIN_URL . 'assets/images/loader.gif')?>" /></div>
                 <?php // @codingStandardsIgnoreEnd ?>
             </div>
             <?php } ?>
@@ -1243,7 +1252,7 @@ class WC_HitPay extends WC_Payment_Gateway {
                 <div style="<?php echo esc_attr($style)?>">
                 <?php esc_html_e('Your payment is successful with HitPay.', 'hitpay-payment-gateway') ?>
                 <?php // @codingStandardsIgnoreStart ?>
-                    <img style="width:100px" src="<?php echo esc_html( HITPAY_PLUGIN_URL)?>assets/images/check.png"  />
+                    <img style="width:100px" src="<?php echo esc_url( HITPAY_PLUGIN_URL . 'assets/images/check.png')?>"  />
                     <?php // @codingStandardsIgnoreEnd ?>
                 </div>
             </div>
@@ -1279,7 +1288,7 @@ class WC_HitPay extends WC_Payment_Gateway {
         try {
 			
 			if (isset($_GET['hitpaynonce']) && !wp_verify_nonce(sanitize_key($_GET['hitpaynonce']), 'hitpay-get-payment-staus')) {
-				throw new \Exception( esc_html_e('Nonce verification failed.', 'hitpay-payment-gateway'));
+				throw new \Exception( esc_html__('Nonce verification failed.', 'hitpay-payment-gateway'));
 			}
 
             $order_id = 0;
@@ -1287,7 +1296,7 @@ class WC_HitPay extends WC_Payment_Gateway {
                 $order_id = (int)sanitize_text_field(wp_unslash($_GET['order_id']));
             }
             if ($order_id == 0) {
-                throw new \Exception( esc_html_e('Order not found.', 'hitpay-payment-gateway'));
+                throw new \Exception( esc_html__('Order not found.', 'hitpay-payment-gateway'));
             }
 			
 			$order = $this->getOrder($order_id);
@@ -1306,8 +1315,7 @@ class WC_HitPay extends WC_Payment_Gateway {
             'message' => $message
         ];
 
-        echo json_encode($data);
-        die();
+        wp_send_json($data);
     }
 
     public function return_from_hitpay() {

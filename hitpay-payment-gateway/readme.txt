@@ -3,7 +3,7 @@ Contributors: HitPay
 Tags: hitpay, payment gateway, woocommerce, QR code
 Requires at least: 5.0.0
 Tested up to: 7.1
-Stable tag: 4.2.2
+Stable tag: 4.2.3
 Requires PHP: 7.4
 WC requires at least: 2.4
 WC tested up to: 11.0.1
@@ -86,6 +86,12 @@ The easiest and fastest way is via our live chat on our [website](https://www.hi
 2. Normal checkout with HitPay Payment Gateway.
 
 == Changelog ==
+
+= 4.2.3 =
+* Dec 05, 2026
+* Security: Fixed a Cross Site Scripting (XSS) issue in the Test Connection feature. It is now an admin-only AJAX action with capability and nonce checks, and all output is escaped.
+* Security: Hardened output escaping in the admin settings, thank you page and drop-in checkout scripts.
+* Security: The API key is no longer shown in Test Connection details.
 
 = 4.2.2 =
 * Sep 01, 2026
