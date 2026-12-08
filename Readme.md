@@ -8,7 +8,7 @@ Tested up to: 7.1
 Stable tag: 4.2.3
 Requires PHP: 7.4
 WC requires at least: 2.4
-WC tested up to: 11.0.1
+WC tested up to: 11.3.1
 License: MIT
 
 HitPay Payment Gateway Plugin allows HitPay merchants to accept PayNow QR, Cards, Apple Pay, Google Pay, WeChatPay, AliPay and GrabPay Payments.
@@ -122,6 +122,10 @@ The easiest and fastest way is via our live chat on our [website](https://www.hi
 * Security: Fixed a Cross Site Scripting (XSS) issue in the Test Connection feature. It is now an admin-only AJAX action with capability and nonce checks, and all output is escaped.
 * Security: Hardened output escaping in the admin settings, thank you page and drop-in checkout scripts.
 * Security: The API key is no longer shown in Test Connection details.
+* Applied Plugin Check (PCP) recommendations for version 2.2.0
+* Plugin tested on WooCommerce 11.3.1
+* Plugin tested on WordPress 7.2-RC6 and 7.1.5
+
 
 = 4.2.2 =
 * Sep 01, 2026
