@@ -88,9 +88,13 @@ The easiest and fastest way is via our live chat on our [website](https://www.hi
 == Changelog ==
 
 = 4.2.4 =
+* Dec 13, 2026
 * Security: Require a valid nonce, order key, and HitPay payment method before processing return and thank-you requests.
 * Security: Reject webhooks when the configured salt is empty, verify HMACs with hash_equals(), and accept webhooks only for HitPay orders.
 * Security: Restrict HitPay references to alphanumeric characters and hyphens; escape references and payment IDs in order notes.
+* Applied Plugin Check (PCP) recommendations for version 2.2.0
+* Plugin tested on WooCommerce 11.3.1
+* Plugin tested on WordPress 7.2-RC6 and 7.1.5
 
 = 4.2.3 =
 * Dec 05, 2026
