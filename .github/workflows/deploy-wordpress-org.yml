@@ -1,0 +1,90 @@
+name: Deploy to WordPress.org
+
+# Runs on every merge to master. It deploys only when the plugin version
+# has no tag on WordPress.org SVN yet, so merges that don't bump the
+# version do nothing.
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: wordpress-org-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  SLUG: hitpay-payment-gateway
+  PLUGIN_DIR: hitpay-payment-gateway
+
+jobs:
+  deploy:
+    # Manual runs from other branches must never publish.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read and check version
+        id: version
+        run: |
+          set -euo pipefail
+          version=$(grep -m1 -E '^\s*\*?\s*Version:' "$PLUGIN_DIR/$SLUG.php" | sed -E 's/.*Version:\s*//' | tr -d '[:space:]')
+          stable=$(grep -m1 -iE '^Stable tag:' "$PLUGIN_DIR/readme.txt" | sed -E 's/^[^:]*:\s*//' | tr -d '[:space:]')
+          echo "Plugin header Version: $version"
+          echo "readme.txt Stable tag: $stable"
+          if [ -z "$version" ] || [ "$version" != "$stable" ]; then
+            echo "::error::Version ($version) and Stable tag ($stable) must match."
+            exit 1
+          fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' "https://plugins.svn.wordpress.org/$SLUG/tags/$version/")
+          if [ "$code" = "200" ]; then
+            echo "Tag $version already exists on WordPress.org, so there is nothing to deploy."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          elif [ "$code" = "404" ]; then
+            echo "Tag $version is new, so it will be deployed."
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Unexpected HTTP $code when checking the SVN tag."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # Copy only the files that ship to WordPress.org. Development files
+      # (bin, resources, package.json, webpack, phpcs) and the SDK's examples
+      # and docker files stay out of SVN. vendor/.htaccess is kept.
+      - name: Stage release files
+        if: steps.version.outputs.deploy == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          rsync -a "$PLUGIN_DIR/" dist/ \
+            --exclude='.git*' \
+            --exclude='.DS_Store' \
+            --exclude='bin/' \
+            --exclude='resources/' \
+            --exclude='node_modules/' \
+            --exclude='package.json' \
+            --exclude='package-lock.json' \
+            --exclude='webpack.config.js' \
+            --exclude='phpcs.xml' \
+            --exclude='/vendor/softbuild/hitpay-sdk/Examples/' \
+            --exclude='/vendor/softbuild/hitpay-sdk/docker/' \
+            --exclude='/vendor/softbuild/hitpay-sdk/docker-compose.yml'
+          find dist -maxdepth 1 | sort
+
+      # No .wordpress-org folder exists in the repo, so the action skips
+      # assets. Banners, icons and screenshots on SVN stay unchanged.
+      - name: Deploy to WordPress.org SVN
+        if: steps.version.outputs.deploy == 'true'
+        uses: 10up/action-wordpress-plugin-deploy@54bd289b8525fd23a5c365ec369185f2966529c2 # v2.3.0
+        env:
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          # SVN password generated on the WordPress.org profile (2FA-safe),
+          # not the account login password.
+          SVN_PASSWORD: ${{ secrets.SVN_KEY }}
+          SLUG: ${{ env.SLUG }}
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD_DIR: dist
