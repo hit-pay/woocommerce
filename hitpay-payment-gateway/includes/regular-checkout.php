@@ -271,6 +271,17 @@ class WC_HitPay extends WC_Payment_Gateway {
 		
 		return $order;
 	}
+
+	/**
+	 * Sanitize a HitPay reference before it is stored or included in an order note.
+	 *
+	 * @param string $reference HitPay reference from the return URL.
+	 * @return string
+	 */
+	public function sanitize_hitpay_reference( $reference ) {
+		$reference = sanitize_text_field( wp_unslash( $reference ) );
+		return preg_replace( '/[^A-Za-z0-9-]/', '', $reference );
+	}
 	
 	public function getOrderMetaData($order, $order_id, $key, $single) {
 		if ($this->isHPOSEnabled()) {
@@ -1137,11 +1148,14 @@ class WC_HitPay extends WC_Payment_Gateway {
     public function thankyou_page($order_id) {
         if ($this->customize == 1) {
             $order = $this->getOrder($order_id);
+			if ( ! $order || 'hitpay' !== $order->get_payment_method() ) {
+				return;
+			}
 
             $thankyoupage_ui_enabled = 1;
             $style = $this->style;
 			
-			if (isset($_GET['hitpaynonce']) && !wp_verify_nonce(sanitize_key($_GET['hitpaynonce']), 'hitpay-thankyou-page')) {
+			if ( ! isset( $_GET['hitpaynonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_GET['hitpaynonce'] ) ), 'hitpay-thankyou-page' ) ) {
 				exit;
 			}
 
@@ -1154,11 +1168,12 @@ class WC_HitPay extends WC_Payment_Gateway {
                         $status = 'completed';
                     } else {
                         $reference = 'NONEXIST';
-                        if (isset($_GET['reference'])) {
-                            $reference = sanitize_text_field(wp_unslash($_GET['reference']));
-                        }
+                        if ( isset( $_GET['reference'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+													$raw_reference = sanitize_text_field( wp_unslash( $_GET['reference'] ) );
+													$reference     = $this->sanitize_hitpay_reference( $raw_reference );
+												}
 
-                        $status_message = __('Order cancelled by HitPay.', 'hitpay-payment-gateway').($reference ? ' Reference: '.$reference:'');
+												$status_message = __('Order cancelled by HitPay.', 'hitpay-payment-gateway').($reference ? ' Reference: '.esc_html( $reference ):'');
                         $order->update_status('cancelled', $status_message);
 
                         $order->add_meta_data('HitPay_reference', $reference);
@@ -1175,11 +1190,11 @@ class WC_HitPay extends WC_Payment_Gateway {
                 $status = $order->get_status();
             }
 			
-			$hitpaynonce = wp_create_nonce('hitpay-get-payment-staus');
+						$hitpaynonce = wp_create_nonce('hitpay-get-payment-staus');
 ?>
             <script>
                 let is_status_received = false;
-                let hitpay_status_ajax_url = <?php echo wp_json_encode(add_query_arg(array('wc-api' => 'wc_hitpay', 'get_order_status' => 1, 'hitpaynonce' => $hitpaynonce), site_url('/')))?>;
+                let hitpay_status_ajax_url = <?php echo wp_json_encode(add_query_arg(array('wc-api' => 'wc_hitpay', 'get_order_status' => 1, 'hitpaynonce' => $hitpaynonce, 'key' => $order->get_order_key()), site_url('/')))?>;
                 jQuery(document).ready(function(){
                     jQuery('.entry-header .entry-title').text(<?php echo wp_json_encode(__('Order Status', 'hitpay-payment-gateway'))?>);
                     jQuery('.woocommerce-thankyou-order-received').hide();
@@ -1287,9 +1302,9 @@ class WC_HitPay extends WC_Payment_Gateway {
 
         try {
 			
-			if (isset($_GET['hitpaynonce']) && !wp_verify_nonce(sanitize_key($_GET['hitpaynonce']), 'hitpay-get-payment-staus')) {
-				throw new \Exception( esc_html__('Nonce verification failed.', 'hitpay-payment-gateway'));
-			}
+						if ( ! isset( $_GET['hitpaynonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_GET['hitpaynonce'] ) ), 'hitpay-get-payment-staus' ) ) {
+							throw new \Exception( esc_html__('Nonce verification failed.', 'hitpay-payment-gateway'));
+						}
 
             $order_id = 0;
             if (isset($_GET['order_id'])) {
@@ -1299,7 +1314,15 @@ class WC_HitPay extends WC_Payment_Gateway {
                 throw new \Exception( esc_html__('Order not found.', 'hitpay-payment-gateway'));
             }
 			
-			$order = $this->getOrder($order_id);
+						$order = $this->getOrder( $order_id );
+
+						$order_key = isset( $_GET['key'] ) // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+							? sanitize_text_field( wp_unslash( $_GET['key'] ) )
+							: '';
+
+						if ( ! $order || ! $order->key_is_valid( $order_key ) || 'hitpay' !== $order->get_payment_method() ) {
+							throw new \Exception( esc_html__( 'Order authentication failed.', 'hitpay-payment-gateway' ) );
+						}
 
             $payment_status = $this->getOrderMetaData($order, $order_id, 'HitPay_WHS', true );
             if ($payment_status && !empty($payment_status)) {
@@ -1320,7 +1343,7 @@ class WC_HitPay extends WC_Payment_Gateway {
 
     public function return_from_hitpay() {
 		
-		if (isset($_GET['hitpaynonce']) && !wp_verify_nonce(sanitize_key($_GET['hitpaynonce']), 'return-from-hitpay')) {
+		if ( ! isset( $_GET['hitpaynonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_GET['hitpaynonce'] ) ), 'return-from-hitpay' ) ) {
 			exit;
 		}
 		
@@ -1329,23 +1352,36 @@ class WC_HitPay extends WC_Payment_Gateway {
             exit;
         }
 
-        $order_id = (int)sanitize_text_field(wp_unslash($_GET['hitpay_order_id']));
-        $order = $this->getOrder($order_id);
+        $order_id = absint( wp_unslash( $_GET['hitpay_order_id'] ) );
+				
+				$order = $this->getOrder( $order_id );
+
+				$order_key = isset( $_GET['key'] ) // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+					? sanitize_text_field( wp_unslash( $_GET['key'] ) )
+					: '';
+
+				if ( ! $order || ! $order->key_is_valid( $order_key ) || 'hitpay' !== $order->get_payment_method() ) {
+					// Nothing up the stack catches exceptions here, so log and send the customer back instead of a fatal error.
+					$this->log( 'return_from_hitpay Order authentication failed.' );
+					wp_safe_redirect( wc_get_checkout_url() );
+					exit;
+				}
 
         if (isset($_GET['status'])) {
             $status = sanitize_text_field(wp_unslash($_GET['status']));
 
             $reference = 'NONEXIST';
-            if (isset($_GET['reference'])) {
-                $reference = sanitize_text_field(wp_unslash($_GET['reference']));
-            }
+						if ( isset( $_GET['reference'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+							$raw_reference = sanitize_text_field( wp_unslash( $_GET['reference'] ) );
+							$reference     = $this->sanitize_hitpay_reference( $raw_reference );
+						}
 
             if ($status == 'canceled') {
                 $status = $order->get_status();
                 if ($status == 'processing' || $status == 'completed') {
                     $status = 'completed';
                 } else {
-                    $status_message = __('Order cancelled by HitPay.', 'hitpay-payment-gateway').($reference ? ' Reference: '.$reference:'');
+					$status_message = __('Order cancelled by HitPay.', 'hitpay-payment-gateway').($reference ? ' Reference: '.esc_html( $reference ):'');
                     $order->update_status('cancelled', $status_message);
 
                     $order->add_meta_data('HitPay_reference', $reference);
@@ -1386,35 +1422,49 @@ class WC_HitPay extends WC_Payment_Gateway {
         global $woocommerce;
         $this->log('Webhook Triggered');
 		
-		if (isset($_GET['hitpaynonce']) && !wp_verify_nonce(sanitize_key($_GET['hitpaynonce']), 'hitpay-web_hook_handler')) {
-			exit;
-		}
-
+				// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
         if (!isset($_GET['hitpay_order_id']) || !isset($_POST['hmac'])) {
             $this->log('order_id + hmac check failed');
             exit;
         }
 
         $post_payment_id = '';
-        if (isset($_POST['payment_id'])) {
-            $post_payment_id = sanitize_text_field(wp_unslash($_POST['payment_id']));
+				// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
+				if ( isset( $_POST['payment_id'] ) ) {
+					// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
+					$post_payment_id = sanitize_text_field( wp_unslash( $_POST['payment_id'] ) );
         }
+				
         $post_status = '';
+				// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
         if (isset($_POST['status'])) {
+						// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
             $post_status = sanitize_text_field(wp_unslash($_POST['status']));
         }
+				
         $post_reference_number = '';
+				// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
         if (isset($_POST['reference_number'])) {
+						// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
             $post_reference_number = sanitize_text_field(wp_unslash($_POST['reference_number']));
         }
 		
-		$this->log('Payment_id: '.$post_payment_id);
-        $this->log('Payment_status: '.$post_status);
-		$this->log('Payment_reference_number: '.$post_reference_number);
+				$this->log('Payment_id: '.$post_payment_id);
+				$this->log('Payment_status: '.$post_status);
+				$this->log('Payment_reference_number: '.$post_reference_number);
 
-        $order_id = (int)sanitize_text_field(wp_unslash($_GET['hitpay_order_id']));
-		
-		$order = $this->getOrder($order_id);
+				// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
+				$order_id = absint( wp_unslash( $_GET['hitpay_order_id'] ) );
+				
+				$order = $this->getOrder($order_id);
+				if ( ! $order || 'hitpay' !== $order->get_payment_method() ) {
+					$this->log( 'webhook order/payment method check failed' );
+					exit;
+				}
+				if ( '' === trim( (string) $this->salt ) ) {
+					$this->log( 'webhook rejected because the HitPay salt is empty' );
+					exit;
+				}
 
         if ($order_id > 0) {
             $HitPay_webhook_triggered = (int)$this->getOrderMetaData($order, $order_id, 'HitPay_webhook_triggered', true);
@@ -1432,36 +1482,75 @@ class WC_HitPay extends WC_Payment_Gateway {
         $order->save_meta_data();
 
         try {
+						// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
             $data = $_POST;
             unset($data['hmac']);
 
-            $salt = $this->salt;
+            $salt = trim( (string) $this->salt );
 
             $post_hmac = '';
+						// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
             if (isset($_POST['hmac'])) {
+								// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
                 $post_hmac = sanitize_text_field(wp_unslash($_POST['hmac']));
             }
 
             $post_amount = '';
+						// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
             if (isset($_POST['amount'])) {
+								// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
                 $post_amount = sanitize_text_field(wp_unslash($_POST['amount']));
             }
 
             $post_currency = '';
+						// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
             if (isset($_POST['currency'])) {
+								// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
                 $post_currency = sanitize_text_field(wp_unslash($_POST['currency']));
             }
 
             $post_payment_request_id = '';
+						// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
             if (isset($_POST['payment_request_id'])) {
+								// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
                 $post_payment_request_id = sanitize_text_field(wp_unslash($_POST['payment_request_id']));
             }
 
-            if (Client::generateSignatureArray($salt, $data) == $post_hmac) {
+            $expected_hmac = Client::generateSignatureArray( $salt, $data );
+						if ( '' !== $post_hmac && hash_equals( $expected_hmac, $post_hmac ) ) {
                 $this->log('hmac check passed');
+								
+								// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
+								$payment_id = isset($_POST['payment_id'])	? sanitize_text_field(wp_unslash($_POST['payment_id']))	: '';
+										
+								// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.		
+								$payment_request_id = isset($_POST['payment_request_id'])	? sanitize_text_field(wp_unslash($_POST['payment_request_id']))	: '';
+										
+								// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.		
+								$hitpay_currency = isset($_POST['currency']) ? sanitize_text_field(wp_unslash($_POST['currency'])) : '';
+										
+								// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
+								$hitpay_amount = isset($_POST['amount']) ? sanitize_text_field(wp_unslash($_POST['amount'])) : '';
+
+								$uuid_pattern = '/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i';
+								$amount_pattern = '/^\d+(?:\.\d+)?$/D';
+
+								// Failed-payment webhooks can arrive without a payment_id; allow an empty one only then.
+								$payment_id_ok = preg_match($uuid_pattern, $payment_id)
+									|| ( '' === $payment_id && 'failed' === $post_status );
+
+								if (
+										! $payment_id_ok
+										|| ! preg_match($uuid_pattern, $payment_request_id)
+										|| ! preg_match('/^[A-Z]{3}$/D', $hitpay_currency)
+										|| ! preg_match($amount_pattern, $hitpay_amount)
+								) {
+										$this->log('Webhook rejected: invalid payment data format.');
+										exit;
+								}
 
                 $HitPay_payment_id = $this->getOrderMetaData($order, $order_id, 'HitPay_payment_id', true );
-
+		
                 if (!$HitPay_payment_id || empty($HitPay_payment_id)) {
                     $this->log('saved payment not valid');
                 }
@@ -1469,28 +1558,24 @@ class WC_HitPay extends WC_Payment_Gateway {
                 $HitPay_is_paid = $this->getOrderMetaData($order, $order_id, 'HitPay_is_paid', true );
 
                 if (!$HitPay_is_paid) {
+										// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
                     $status = sanitize_text_field(wp_unslash($_POST['status']));
 
                     if ($status == 'completed'
                         && $order->get_total() == $post_amount
                         && $order_data['currency'] == $post_currency
                     ) {
-                        $payment_id = sanitize_text_field(wp_unslash($_POST['payment_id']));
-                        $payment_request_id = sanitize_text_field(wp_unslash($_POST['payment_request_id']));
-                        $hitpay_currency = sanitize_text_field(wp_unslash($_POST['currency']));
-                        $hitpay_amount = sanitize_text_field(wp_unslash($_POST['amount']));
-
                         if (empty($this->order_status)) {
-							$status_message = __('Payment successful. Transaction Id: ', 'hitpay-payment-gateway').$payment_id;
+							$status_message = __('Payment successful. Transaction Id: ', 'hitpay-payment-gateway').esc_html( $payment_id );
                             $order->update_status('processing', $status_message);
                         } elseif ($this->order_status == 'wc-pending') {
-							$status_message = __('Payment successful. Transaction Id: ', 'hitpay-payment-gateway').$payment_id;
+                        $status_message = __('Payment successful. Transaction Id: ', 'hitpay-payment-gateway').esc_html( $payment_id );
                             $order->update_status('pending', $status_message);
                         } elseif ($this->order_status == 'wc-processing') {
-							$status_message = __('Payment successful. Transaction Id: ', 'hitpay-payment-gateway').$payment_id;
+							$status_message = __('Payment successful. Transaction Id: ', 'hitpay-payment-gateway').esc_html( $payment_id );
                             $order->update_status('processing', $status_message);
                         } elseif ($this->order_status == 'wc-completed') {
-							$status_message = __('Payment successful. Transaction Id: ', 'hitpay-payment-gateway').$payment_id;
+							$status_message = __('Payment successful. Transaction Id: ', 'hitpay-payment-gateway').esc_html( $payment_id );
                             $order->update_status('completed', $status_message);
                         }
 
@@ -1504,11 +1589,8 @@ class WC_HitPay extends WC_Payment_Gateway {
 
                         $woocommerce->cart->empty_cart();
                     } elseif ($status == 'failed') {
-                        $payment_id = sanitize_text_field(wp_unslash($_POST['payment_id']));
-                        $hitpay_currency = sanitize_text_field(wp_unslash($_POST['currency']));
-                        $hitpay_amount = sanitize_text_field(wp_unslash($_POST['amount']));
 
-						$status_message = __('Payment Failed. Transaction Id: ', 'hitpay-payment-gateway').$payment_id;
+												$status_message = __('Payment Failed. Transaction Id: ', 'hitpay-payment-gateway').esc_html( $payment_id );
                         $order->update_status('failed', $status_message);
 
                         $order->add_meta_data('HitPay_transaction_id', $payment_id);
@@ -1520,11 +1602,8 @@ class WC_HitPay extends WC_Payment_Gateway {
 
                         $woocommerce->cart->empty_cart();
                     } elseif ($status == 'pending') {
-                        $payment_id = sanitize_text_field(wp_unslash($_POST['payment_id']));
-                        $hitpay_currency = sanitize_text_field(wp_unslash($_POST['currency']));
-                        $hitpay_amount = sanitize_text_field(wp_unslash($_POST['amount']));
 						
-						$status_message = __('Payment is pending. Transaction Id: ', 'hitpay-payment-gateway').$payment_id;
+												$status_message = __('Payment is pending. Transaction Id: ', 'hitpay-payment-gateway').esc_html( $payment_id );
                         $order->update_status('failed', $status_message);
 
                         $order->add_meta_data('HitPay_transaction_id', $payment_id);
@@ -1536,31 +1615,28 @@ class WC_HitPay extends WC_Payment_Gateway {
 
                         $woocommerce->cart->empty_cart();
                     } else {
-                        $payment_id = sanitize_text_field(wp_unslash($_POST['payment_id']));
-                        $hitpay_currency = sanitize_text_field(wp_unslash($_POST['currency']));
-                        $hitpay_amount = sanitize_text_field(wp_unslash($_POST['amount']));
-						
-						$status_message = __('Payment returned unknown status. Transaction Id: ', 'hitpay-payment-gateway').$payment_id;
+												$status_message = __('Payment returned unknown status. Transaction Id: ', 'hitpay-payment-gateway').esc_html( $payment_id );
                         $order->update_status('failed', $status_message);
 
                         $order->add_meta_data('HitPay_transaction_id', $payment_id);
                         $order->add_meta_data('HitPay_is_paid', 0);
                         $order->add_meta_data('HitPay_currency', $hitpay_currency);
                         $order->add_meta_data('HitPay_amount', $hitpay_amount);
-                        $order->add_meta_data('HitPay_WHS', $status);
                         $order->save_meta_data();
 
                         $woocommerce->cart->empty_cart();
                     }
                 }
             } else {
-                throw new \Exception('HitPay: hmac is not the same like generated');
+                // Exit here: an unsigned request must not reach the catch below, which marks the order failed.
+                $this->log('Webhook rejected: hmac is not the same like generated');
+                exit;
             }
         } catch (\Exception $e) {
             $this->log('Webhook Catch');
             $this->log('Exception:'.$e->getMessage());
 
-            $order->update_status('failed', 'Error :'.$e->getMessage());
+            $order->update_status('failed', 'Error :'.esc_html( $e->getMessage() ));
             $order->add_meta_data('HitPay_WHS', 'failed');
             $woocommerce->cart->empty_cart();
         }
@@ -1629,11 +1705,10 @@ class WC_HitPay extends WC_Payment_Gateway {
     public function check_ipn_response() {
         global $woocommerce;
 		
-		if (isset($_GET['hitpaynonce']) && !wp_verify_nonce(sanitize_key($_GET['hitpaynonce']), 'hitpay-get-payment-staus')) {
-			exit;
-		}
-		
         if (isset($_GET['get_order_status'])) {
+			if ( ! isset( $_GET['hitpaynonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_GET['hitpaynonce'] ) ), 'hitpay-get-payment-staus' ) ) {
+				exit;
+			}
             $this->get_payment_staus();
         } else if (isset($_GET['hitpayreturn'])) {
             $this->return_from_hitpay();
@@ -1681,7 +1756,16 @@ class WC_HitPay extends WC_Payment_Gateway {
                 $this->getMode()
             );
 
-            $redirect_url = site_url().'/?wc-api=wc_hitpay&hitpayreturn=1&hitpay_order_id='.$order_id;
+            $redirect_url = add_query_arg(
+				array(
+					'wc-api' => 'wc_hitpay',
+					'hitpayreturn' => 1,
+					'hitpay_order_id' => $order_id,
+					'key' => $order->get_order_key(),
+					'hitpaynonce' => wp_create_nonce( 'return-from-hitpay' ),
+				),
+				site_url( '/' )
+			);
             $webhook = site_url().'/?wc-api=wc_hitpay&hitpay_order_id='.$order_id;
 
             $create_payment_request = new CreatePayment();

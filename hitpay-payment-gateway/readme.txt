@@ -3,7 +3,7 @@ Contributors: HitPay
 Tags: hitpay, payment gateway, woocommerce, QR code
 Requires at least: 5.0.0
 Tested up to: 7.2
-Stable tag: 4.2.3
+Stable tag: 4.2.4
 Requires PHP: 7.4
 WC requires at least: 2.4
 WC tested up to: 11.3.1
@@ -86,6 +86,15 @@ The easiest and fastest way is via our live chat on our [website](https://www.hi
 2. Normal checkout with HitPay Payment Gateway.
 
 == Changelog ==
+
+= 4.2.4 =
+* Dec 13, 2026
+* Security: Require a valid nonce, order key, and HitPay payment method before processing return and thank-you requests.
+* Security: Reject webhooks when the configured salt is empty, verify HMACs with hash_equals(), and accept webhooks only for HitPay orders.
+* Security: Restrict HitPay references to alphanumeric characters and hyphens; escape references and payment IDs in order notes.
+* Applied Plugin Check (PCP) recommendations for version 2.2.0
+* Plugin tested on WooCommerce 11.3.1
+* Plugin tested on WordPress 7.2-RC6 and 7.1.5
 
 = 4.2.3 =
 * Dec 05, 2026
