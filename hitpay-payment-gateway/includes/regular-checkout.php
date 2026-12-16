@@ -1361,7 +1361,10 @@ class WC_HitPay extends WC_Payment_Gateway {
 					: '';
 
 				if ( ! $order || ! $order->key_is_valid( $order_key ) || 'hitpay' !== $order->get_payment_method() ) {
-					throw new \Exception( esc_html__( 'return_from_hitpay Order authentication failed.', 'hitpay-payment-gateway' ) );
+					// Nothing up the stack catches exceptions here, so log and send the customer back instead of a fatal error.
+					$this->log( 'return_from_hitpay Order authentication failed.' );
+					wp_safe_redirect( wc_get_checkout_url() );
+					exit;
 				}
 
         if (isset($_GET['status'])) {
@@ -1532,8 +1535,12 @@ class WC_HitPay extends WC_Payment_Gateway {
 								$uuid_pattern = '/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i';
 								$amount_pattern = '/^\d+(?:\.\d+)?$/D';
 
+								// Failed-payment webhooks can arrive without a payment_id; allow an empty one only then.
+								$payment_id_ok = preg_match($uuid_pattern, $payment_id)
+									|| ( '' === $payment_id && 'failed' === $post_status );
+
 								if (
-										! preg_match($uuid_pattern, $payment_id)
+										! $payment_id_ok
 										|| ! preg_match($uuid_pattern, $payment_request_id)
 										|| ! preg_match('/^[A-Z]{3}$/D', $hitpay_currency)
 										|| ! preg_match($amount_pattern, $hitpay_amount)

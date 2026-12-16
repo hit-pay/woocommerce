@@ -5,7 +5,7 @@ Contributors: HitPay
 Tags: hitpay, payment gateway, woocommerce, QR code
 Requires at least: 5.0.0
 Tested up to: 7.2
-Stable tag: 4.2.3
+Stable tag: 4.2.4
 Requires PHP: 7.4
 WC requires at least: 2.4
 WC tested up to: 11.3.1
