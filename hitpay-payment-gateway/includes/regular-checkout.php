@@ -1628,7 +1628,9 @@ class WC_HitPay extends WC_Payment_Gateway {
                     }
                 }
             } else {
-                throw new \Exception('HitPay: hmac is not the same like generated');
+                // Exit here: an unsigned request must not reach the catch below, which marks the order failed.
+                $this->log('Webhook rejected: hmac is not the same like generated');
+                exit;
             }
         } catch (\Exception $e) {
             $this->log('Webhook Catch');
