@@ -21,6 +21,8 @@ env:
 
 jobs:
   deploy:
+    # Manual runs from other branches must never publish.
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,28 +53,33 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       # Copy only the files that ship to WordPress.org. Development files
-      # (bin, resources, package.json, webpack, phpcs) stay out of SVN.
+      # (bin, resources, package.json, webpack, phpcs) and the SDK's examples
+      # and docker files stay out of SVN. vendor/.htaccess is kept.
       - name: Stage release files
         if: steps.version.outputs.deploy == 'true'
         run: |
           set -euo pipefail
           mkdir -p dist
           rsync -a "$PLUGIN_DIR/" dist/ \
-            --exclude='.*' \
+            --exclude='.git*' \
+            --exclude='.DS_Store' \
             --exclude='bin/' \
             --exclude='resources/' \
             --exclude='node_modules/' \
             --exclude='package.json' \
             --exclude='package-lock.json' \
             --exclude='webpack.config.js' \
-            --exclude='phpcs.xml'
+            --exclude='phpcs.xml' \
+            --exclude='/vendor/softbuild/hitpay-sdk/Examples/' \
+            --exclude='/vendor/softbuild/hitpay-sdk/docker/' \
+            --exclude='/vendor/softbuild/hitpay-sdk/docker-compose.yml'
           find dist -maxdepth 1 | sort
 
       # No .wordpress-org folder exists in the repo, so the action skips
       # assets. Banners, icons and screenshots on SVN stay unchanged.
       - name: Deploy to WordPress.org SVN
         if: steps.version.outputs.deploy == 'true'
-        uses: 10up/action-wordpress-plugin-deploy@stable
+        uses: 10up/action-wordpress-plugin-deploy@54bd289b8525fd23a5c365ec369185f2966529c2 # v2.3.0
         env:
           SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
           # SVN password generated on the WordPress.org profile (2FA-safe),
