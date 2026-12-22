@@ -1478,7 +1478,7 @@ class WC_HitPay extends WC_Payment_Gateway {
         
         $order_data = $order->get_data();
 
-        $order->add_meta_data('HitPay_webhook_triggered', 1);
+        $order->update_meta_data('HitPay_webhook_triggered', 1);
         $order->save_meta_data();
 
         try {
@@ -1555,8 +1555,21 @@ class WC_HitPay extends WC_Payment_Gateway {
                     $this->log('saved payment not valid');
                 }
 
-                $HitPay_is_paid = $this->getOrderMetaData($order, $order_id, 'HitPay_is_paid', true );
+                //$HitPay_is_paid = $this->getOrderMetaData($order, $order_id, 'HitPay_is_paid', true );
 
+				$HitPay_is_paid = false;
+
+				foreach ($order->get_meta_data() as $meta) {
+				    if (
+				        'HitPay_is_paid' === $meta->key
+				        && '1' === (string) $meta->value
+				    ) {
+				        $HitPay_is_paid = true;
+				        break;
+				}
+				}			
+
+                // Meta is updated, not added: get_meta() returns the oldest row, so a failed attempt would hide a later success.
                 if (!$HitPay_is_paid) {
 										// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- External payment callback; verified via HMAC signature instead of a WP nonce.
                     $status = sanitize_text_field(wp_unslash($_POST['status']));
@@ -1579,12 +1592,12 @@ class WC_HitPay extends WC_Payment_Gateway {
                             $order->update_status('completed', $status_message);
                         }
 
-                        $order->add_meta_data('HitPay_transaction_id', $payment_id);
-                        $order->add_meta_data('HitPay_payment_request_id', $payment_request_id);
-                        $order->add_meta_data('HitPay_is_paid', 1);
-                        $order->add_meta_data('HitPay_currency', $hitpay_currency);
-                        $order->add_meta_data('HitPay_amount', $hitpay_amount);
-                        $order->add_meta_data('HitPay_WHS', $status);
+                        $order->update_meta_data('HitPay_transaction_id', $payment_id);
+                        $order->update_meta_data('HitPay_payment_request_id', $payment_request_id);
+                        $order->update_meta_data('HitPay_is_paid', 1);
+                        $order->update_meta_data('HitPay_currency', $hitpay_currency);
+                        $order->update_meta_data('HitPay_amount', $hitpay_amount);
+                        $order->update_meta_data('HitPay_WHS', $status);
                         $order->save_meta_data();
 
                         $woocommerce->cart->empty_cart();
@@ -1593,11 +1606,13 @@ class WC_HitPay extends WC_Payment_Gateway {
 												$status_message = __('Payment Failed. Transaction Id: ', 'hitpay-payment-gateway').esc_html( $payment_id );
                         $order->update_status('failed', $status_message);
 
-                        $order->add_meta_data('HitPay_transaction_id', $payment_id);
-                        $order->add_meta_data('HitPay_is_paid', 0);
-                        $order->add_meta_data('HitPay_currency', $hitpay_currency);
-                        $order->add_meta_data('HitPay_amount', $hitpay_amount);
-                        $order->add_meta_data('HitPay_WHS', $status);
+                        if ('' !== $payment_id) {
+                            $order->update_meta_data('HitPay_transaction_id', $payment_id);
+                        }
+                        $order->update_meta_data('HitPay_is_paid', 0);
+                        $order->update_meta_data('HitPay_currency', $hitpay_currency);
+                        $order->update_meta_data('HitPay_amount', $hitpay_amount);
+                        $order->update_meta_data('HitPay_WHS', $status);
                         $order->save_meta_data();
 
                         $woocommerce->cart->empty_cart();
@@ -1606,11 +1621,11 @@ class WC_HitPay extends WC_Payment_Gateway {
 												$status_message = __('Payment is pending. Transaction Id: ', 'hitpay-payment-gateway').esc_html( $payment_id );
                         $order->update_status('failed', $status_message);
 
-                        $order->add_meta_data('HitPay_transaction_id', $payment_id);
-                        $order->add_meta_data('HitPay_is_paid', 0);
-                        $order->add_meta_data('HitPay_currency', $hitpay_currency);
-                        $order->add_meta_data('HitPay_amount', $hitpay_amount);
-                        $order->add_meta_data('HitPay_WHS', $status);
+                        $order->update_meta_data('HitPay_transaction_id', $payment_id);
+                        $order->update_meta_data('HitPay_is_paid', 0);
+                        $order->update_meta_data('HitPay_currency', $hitpay_currency);
+                        $order->update_meta_data('HitPay_amount', $hitpay_amount);
+                        $order->update_meta_data('HitPay_WHS', $status);
                         $order->save_meta_data();
 
                         $woocommerce->cart->empty_cart();
@@ -1618,10 +1633,11 @@ class WC_HitPay extends WC_Payment_Gateway {
 												$status_message = __('Payment returned unknown status. Transaction Id: ', 'hitpay-payment-gateway').esc_html( $payment_id );
                         $order->update_status('failed', $status_message);
 
-                        $order->add_meta_data('HitPay_transaction_id', $payment_id);
-                        $order->add_meta_data('HitPay_is_paid', 0);
-                        $order->add_meta_data('HitPay_currency', $hitpay_currency);
-                        $order->add_meta_data('HitPay_amount', $hitpay_amount);
+                        $order->update_meta_data('HitPay_transaction_id', $payment_id);
+                        $order->update_meta_data('HitPay_is_paid', 0);
+                        $order->update_meta_data('HitPay_currency', $hitpay_currency);
+                        $order->update_meta_data('HitPay_amount', $hitpay_amount);
+                        $order->update_meta_data('HitPay_WHS', 'failed');
                         $order->save_meta_data();
 
                         $woocommerce->cart->empty_cart();
@@ -1637,7 +1653,8 @@ class WC_HitPay extends WC_Payment_Gateway {
             $this->log('Exception:'.$e->getMessage());
 
             $order->update_status('failed', 'Error :'.esc_html( $e->getMessage() ));
-            $order->add_meta_data('HitPay_WHS', 'failed');
+            $order->update_meta_data('HitPay_WHS', 'failed');
+            $order->save_meta_data();
             $woocommerce->cart->empty_cart();
         }
         exit;
@@ -1820,6 +1837,11 @@ class WC_HitPay extends WC_Payment_Gateway {
 			$this->log('Create Payment_Request_id: '.$result->getId());
 			$this->log('Create Payment_status: '.$result->getStatus());
 
+            // Clear the previous attempt's status so the thank you page waits for this payment's webhook.
+            // Keep it on a paid order: later webhooks are skipped there, so the page would wait forever.
+            if (!$this->getOrderMetaData($order, $order_id, 'HitPay_is_paid', true)) {
+                $order->delete_meta_data('HitPay_WHS');
+            }
             $order->delete_meta_data('HitPay_payment_id');
             $order->add_meta_data('HitPay_payment_id', $result->getId());
 
