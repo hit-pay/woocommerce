@@ -1594,7 +1594,9 @@ class WC_HitPay extends WC_Payment_Gateway {
 												$status_message = __('Payment Failed. Transaction Id: ', 'hitpay-payment-gateway').esc_html( $payment_id );
                         $order->update_status('failed', $status_message);
 
-                        $order->update_meta_data('HitPay_transaction_id', $payment_id);
+                        if ('' !== $payment_id) {
+                            $order->update_meta_data('HitPay_transaction_id', $payment_id);
+                        }
                         $order->update_meta_data('HitPay_is_paid', 0);
                         $order->update_meta_data('HitPay_currency', $hitpay_currency);
                         $order->update_meta_data('HitPay_amount', $hitpay_amount);
