@@ -1623,6 +1623,7 @@ class WC_HitPay extends WC_Payment_Gateway {
                         $order->update_meta_data('HitPay_is_paid', 0);
                         $order->update_meta_data('HitPay_currency', $hitpay_currency);
                         $order->update_meta_data('HitPay_amount', $hitpay_amount);
+                        $order->update_meta_data('HitPay_WHS', 'failed');
                         $order->save_meta_data();
 
                         $woocommerce->cart->empty_cart();
@@ -1639,6 +1640,7 @@ class WC_HitPay extends WC_Payment_Gateway {
 
             $order->update_status('failed', 'Error :'.esc_html( $e->getMessage() ));
             $order->update_meta_data('HitPay_WHS', 'failed');
+            $order->save_meta_data();
             $woocommerce->cart->empty_cart();
         }
         exit;
