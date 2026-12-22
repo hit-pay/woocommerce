@@ -3,7 +3,7 @@ Contributors: HitPay
 Tags: hitpay, payment gateway, woocommerce, QR code
 Requires at least: 5.0.0
 Tested up to: 7.2
-Stable tag: 4.2.4
+Stable tag: 4.2.5
 Requires PHP: 7.4
 WC requires at least: 2.4
 WC tested up to: 11.3.1
@@ -86,6 +86,12 @@ The easiest and fastest way is via our live chat on our [website](https://www.hi
 2. Normal checkout with HitPay Payment Gateway.
 
 == Changelog ==
+
+= 4.2.5 =
+* Dec 22, 2026
+* Fixed: After a failed payment attempt, a later successful payment now replaces the saved transaction ID and payment status, so refunds use the successful payment.
+* Fixed: A late failed or pending webhook can no longer change an order that is already paid.
+* Fixed: The thank you page no longer shows the previous failed status while a new payment is being confirmed.
 
 = 4.2.4 =
 * Dec 13, 2026
