@@ -1555,7 +1555,19 @@ class WC_HitPay extends WC_Payment_Gateway {
                     $this->log('saved payment not valid');
                 }
 
-                $HitPay_is_paid = $this->getOrderMetaData($order, $order_id, 'HitPay_is_paid', true );
+                //$HitPay_is_paid = $this->getOrderMetaData($order, $order_id, 'HitPay_is_paid', true );
+
+				$HitPay_is_paid = false;
+
+				foreach ($order->get_meta_data() as $meta) {
+				    if (
+				        'HitPay_is_paid' === $meta->key
+				        && '1' === (string) $meta->value
+				    ) {
+				        $HitPay_is_paid = true;
+				        break;
+				    }
+				}			
 
                 // Meta is updated, not added: get_meta() returns the oldest row, so a failed attempt would hide a later success.
                 if (!$HitPay_is_paid) {
