@@ -1566,7 +1566,7 @@ class WC_HitPay extends WC_Payment_Gateway {
 				    ) {
 				        $HitPay_is_paid = true;
 				        break;
-				    }
+				}
 				}			
 
                 // Meta is updated, not added: get_meta() returns the oldest row, so a failed attempt would hide a later success.
