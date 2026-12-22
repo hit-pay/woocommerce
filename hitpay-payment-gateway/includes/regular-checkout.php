@@ -1822,7 +1822,10 @@ class WC_HitPay extends WC_Payment_Gateway {
 			$this->log('Create Payment_status: '.$result->getStatus());
 
             // Clear the previous attempt's status so the thank you page waits for this payment's webhook.
-            $order->delete_meta_data('HitPay_WHS');
+            // Keep it on a paid order: later webhooks are skipped there, so the page would wait forever.
+            if (!$this->getOrderMetaData($order, $order_id, 'HitPay_is_paid', true)) {
+                $order->delete_meta_data('HitPay_WHS');
+            }
             $order->delete_meta_data('HitPay_payment_id');
             $order->add_meta_data('HitPay_payment_id', $result->getId());
 
