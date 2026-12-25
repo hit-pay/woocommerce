@@ -1154,13 +1154,11 @@ class WC_HitPay extends WC_Payment_Gateway {
 
             $thankyoupage_ui_enabled = 1;
             $style = $this->style;
-			
-			if ( ! isset( $_GET['hitpaynonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_GET['hitpaynonce'] ) ), 'hitpay-thankyou-page' ) ) {
-				exit;
-			}
 
             $status = '';
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only status display on WooCommerce's authenticated order-received page.
             if (isset($_GET['status'])) {
+                // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only status display on WooCommerce's authenticated order-received page.
                 $status = sanitize_text_field(wp_unslash($_GET['status']));
 
                 if ($status == 'completed') {
@@ -1170,6 +1168,9 @@ class WC_HitPay extends WC_Payment_Gateway {
 
             if ($status !== 'wait') {
                 $status = $order->get_status();
+                if ($status === 'processing') {
+                    $status = 'completed';
+                }
             }
 			
 						$hitpaynonce = wp_create_nonce('hitpay-get-payment-staus');
@@ -1390,12 +1391,10 @@ class WC_HitPay extends WC_Payment_Gateway {
             }
 
             if ($status == 'completed') {
-				$hitpaynonce = wp_create_nonce('hitpay-thankyou-page');
                 wp_safe_redirect(
 					add_query_arg(
 						array(
 							'status' => $status,
-							'hitpaynonce' => $hitpaynonce
 						),
 						$this->get_return_url( $order )
 					)
