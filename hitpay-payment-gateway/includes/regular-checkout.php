@@ -1154,32 +1154,12 @@ class WC_HitPay extends WC_Payment_Gateway {
 
             $thankyoupage_ui_enabled = 1;
             $style = $this->style;
-			
-			if ( ! isset( $_GET['hitpaynonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_GET['hitpaynonce'] ) ), 'hitpay-thankyou-page' ) ) {
-				exit;
-			}
 
+            $status = '';
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only status display on WooCommerce's authenticated order-received page.
             if (isset($_GET['status'])) {
+                // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only status display on WooCommerce's authenticated order-received page.
                 $status = sanitize_text_field(wp_unslash($_GET['status']));
-
-                if ($status == 'canceled') {
-                    $status = $order->get_status();
-                    if ($status == 'processing' || $status == 'completed') {
-                        $status = 'completed';
-                    } else {
-                        $reference = 'NONEXIST';
-                        if ( isset( $_GET['reference'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-													$raw_reference = sanitize_text_field( wp_unslash( $_GET['reference'] ) );
-													$reference     = $this->sanitize_hitpay_reference( $raw_reference );
-												}
-
-												$status_message = __('Order cancelled by HitPay.', 'hitpay-payment-gateway').($reference ? ' Reference: '.esc_html( $reference ):'');
-                        $order->update_status('cancelled', $status_message);
-
-                        $order->add_meta_data('HitPay_reference', $reference);
-                        $order->save_meta_data();
-                    }
-                }
 
                 if ($status == 'completed') {
                     $status = 'wait';
@@ -1188,6 +1168,9 @@ class WC_HitPay extends WC_Payment_Gateway {
 
             if ($status !== 'wait') {
                 $status = $order->get_status();
+                if ($status === 'processing') {
+                    $status = 'completed';
+                }
             }
 			
 						$hitpaynonce = wp_create_nonce('hitpay-get-payment-staus');
@@ -1342,16 +1325,13 @@ class WC_HitPay extends WC_Payment_Gateway {
     }
 
     public function return_from_hitpay() {
-		
-		if ( ! isset( $_GET['hitpaynonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_GET['hitpaynonce'] ) ), 'return-from-hitpay' ) ) {
-			exit;
-		}
-		
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Return URL is authenticated via WooCommerce order key; state-mutating cancel branch still verifies the nonce below.
         if (!isset($_GET['hitpay_order_id'])) {
             $this->log('return_from_hitpay order_id check failed');
             exit;
         }
 
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Authenticated via WooCommerce order key below.
         $order_id = absint( wp_unslash( $_GET['hitpay_order_id'] ) );
 				
 				$order = $this->getOrder( $order_id );
@@ -1367,7 +1347,9 @@ class WC_HitPay extends WC_Payment_Gateway {
 					exit;
 				}
 
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Authenticated via WooCommerce order key above.
         if (isset($_GET['status'])) {
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Authenticated via WooCommerce order key above.
             $status = sanitize_text_field(wp_unslash($_GET['status']));
 
             $reference = 'NONEXIST';
@@ -1381,6 +1363,12 @@ class WC_HitPay extends WC_Payment_Gateway {
                 if ($status == 'processing' || $status == 'completed') {
                     $status = 'completed';
                 } else {
+                    if ( ! isset( $_GET['hitpaynonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_GET['hitpaynonce'] ) ), 'return-from-hitpay' ) ) {
+                        $this->log( 'return_from_hitpay cancel nonce verification failed.' );
+                        wp_safe_redirect( wc_get_checkout_url() );
+                        exit;
+                    }
+
 					$status_message = __('Order cancelled by HitPay.', 'hitpay-payment-gateway').($reference ? ' Reference: '.esc_html( $reference ):'');
                     $order->update_status('cancelled', $status_message);
 
@@ -1403,12 +1391,10 @@ class WC_HitPay extends WC_Payment_Gateway {
             }
 
             if ($status == 'completed') {
-				$hitpaynonce = wp_create_nonce('hitpay-thankyou-page');
                 wp_safe_redirect(
 					add_query_arg(
 						array(
 							'status' => $status,
-							'hitpaynonce' => $hitpaynonce
 						),
 						$this->get_return_url( $order )
 					)
